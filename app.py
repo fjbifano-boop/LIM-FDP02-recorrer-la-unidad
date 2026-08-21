@@ -175,15 +175,17 @@ puntos = [
     ("1", "1")
 ]
 
-for columna, (etiqueta, valor) in zip(
-    [c1, c2, c3, c4, c5],
-    puntos
+columnas_puntos = [c1, c2, c3, c4, c5]
+
+for indice, (columna, (etiqueta, valor_punto)) in enumerate(
+    zip(columnas_puntos, puntos)
 ):
     with columna:
         st.button(
             etiqueta,
+            key=f"punto_partida_{indice}",
             on_click=fijar_valor,
-            args=(valor,),
+            args=(valor_punto,),
             use_container_width=True
         )
 
@@ -200,7 +202,7 @@ valor = st.session_state.valor
 texto_decimal = decimal_a_texto(valor)
 
 # La recta va de 0 a 2.
-# Por eso 2 equivale al 100 % del ancho.
+# Por eso 2 corresponde al 100 % del ancho.
 posicion = float(valor / Decimal("2")) * 100
 
 recta_html = f"""
@@ -308,13 +310,15 @@ saltos = [
     ("0,01", "0.01")
 ]
 
-for columna, (etiqueta, valor_salto) in zip(
-    [s1, s2, s3, s4],
-    saltos
+columnas_saltos = [s1, s2, s3, s4]
+
+for indice, (columna, (etiqueta, valor_salto)) in enumerate(
+    zip(columnas_saltos, saltos)
 ):
     with columna:
         st.button(
             etiqueta,
+            key=f"salto_{indice}",
             on_click=fijar_salto,
             args=(valor_salto,),
             use_container_width=True,
@@ -342,6 +346,7 @@ izquierda, centro, derecha = st.columns([2, 2, 2])
 with izquierda:
     st.button(
         "← Retroceder",
+        key="boton_retroceder",
         on_click=mover,
         args=(-1,),
         use_container_width=True,
@@ -359,6 +364,7 @@ with centro:
 with derecha:
     st.button(
         "Avanzar →",
+        key="boton_avanzar",
         on_click=mover,
         args=(1,),
         use_container_width=True,
@@ -420,7 +426,8 @@ if st.session_state.historial:
     st.divider()
 
     mostrar_historial = st.checkbox(
-        "Ver los desplazamientos que hice"
+        "Ver los desplazamientos que hice",
+        key="mostrar_historial"
     )
 
     if mostrar_historial:
@@ -434,14 +441,14 @@ if st.session_state.historial:
 
             desde = decimal_a_texto(paso["desde"])
             hasta = decimal_a_texto(paso["hasta"])
-            salto = paso["salto"]
+            salto_realizado = paso["salto"]
 
-            signo = "+" if salto > 0 else "−"
-            magnitud = decimal_a_texto(abs(salto))
+            signo = "+" if salto_realizado > 0 else "−"
+            magnitud = decimal_a_texto(abs(salto_realizado))
 
             st.write(
                 f"**{numero}.** "
-                f"{desde}  →  {hasta} "
+                f"{desde} → {hasta} "
                 f"({signo}{magnitud})"
             )
 
@@ -454,6 +461,7 @@ st.divider()
 
 st.button(
     "↺ Reiniciar el recorrido",
+    key="boton_reiniciar",
     on_click=reiniciar
 )
 
