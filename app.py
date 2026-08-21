@@ -1,6 +1,6 @@
 import streamlit as st
 from fractions import Fraction
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 # =========================================================
 # CONFIGURACIÓN
@@ -25,73 +25,117 @@ if "salto" not in st.session_state:
 if "historial" not in st.session_state:
     st.session_state.historial = []
 
+if "ultimo_movimiento" not in st.session_state:
+    st.session_state.ultimo_movimiento = None
+
 
 # =========================================================
 # FUNCIONES
 # =========================================================
 
 def decimal_a_texto(valor):
-    numero = float(valor)
+    """
+    Conserva una escritura decimal adecuada al valor:
+    0.50 -> 0,5
+    0.25 -> 0,25
+    0.01 -> 0,01
+    """
+
+    valor = Decimal(valor)
+
+    if valor == valor.quantize(Decimal("1")):
+        return str(int(valor))
 
     if valor == valor.quantize(Decimal("0.1")):
-        texto = f"{numero:.1f}"
-    else:
-        texto = f"{numero:.2f}"
+        return f"{valor:.1f}".replace(".", ",")
 
-    return texto.replace(".", ",")
-
-
-def porcentaje(valor):
-    return int(
-        (valor * 100).quantize(
-            Decimal("1"),
-            rounding=ROUND_HALF_UP
-        )
-    )
-
-
-def fraccion(valor):
-    return Fraction(valor)
+    return f"{valor:.2f}".replace(".", ",")
 
 
 def fijar_salto(valor):
     st.session_state.salto = Decimal(valor)
 
 
-def mover(direccion):
-    anterior = st.session_state.valor
+def fijar_valor(valor):
+    st.session_state.valor = Decimal(valor)
+    st.session_state.historial = []
+    st.session_state.ultimo_movimiento = None
 
-    nuevo = anterior + (
-        st.session_state.salto * Decimal(direccion)
+
+def denominador_del_salto(salto):
+    """
+    Elegimos una unidad fraccionaria vinculada con
+    el tamaño del salto.
+    """
+
+    salto = abs(Decimal(salto))
+
+    if salto == Decimal("0.50"):
+        return 2
+
+    if salto == Decimal("0.25"):
+        return 4
+
+    if salto == Decimal("0.10"):
+        return 10
+
+    if salto == Decimal("0.01"):
+        return 100
+
+    return 100
+
+
+def como_fraccion_con_denominador(valor, denominador):
+    """
+    Expresa el valor usando el denominador elegido.
+    """
+
+    valor = Decimal(valor)
+
+    numerador = int(
+        valor * Decimal(denominador)
     )
 
+    return numerador, denominador
+
+
+def mover(direccion):
+
+    anterior = st.session_state.valor
+    salto = st.session_state.salto
+
+    desplazamiento = salto * Decimal(direccion)
+    nuevo = anterior + desplazamiento
+
+    # Evitamos salir de la recta 0-2
     if nuevo < Decimal("0"):
         nuevo = Decimal("0")
 
     if nuevo > Decimal("2"):
         nuevo = Decimal("2")
 
+    desplazamiento_real = nuevo - anterior
+
     if nuevo != anterior:
-        st.session_state.historial.append(
-            {
-                "desde": anterior,
-                "hasta": nuevo,
-                "salto": nuevo - anterior
-            }
-        )
+
+        movimiento = {
+            "desde": anterior,
+            "hasta": nuevo,
+            "desplazamiento": desplazamiento_real,
+            "salto_elegido": salto
+        }
+
+        st.session_state.historial.append(movimiento)
+        st.session_state.ultimo_movimiento = movimiento
 
     st.session_state.valor = nuevo
-
-
-def fijar_valor(valor):
-    st.session_state.valor = Decimal(valor)
-    st.session_state.historial = []
 
 
 def reiniciar():
     st.session_state.valor = Decimal("0.50")
     st.session_state.salto = Decimal("0.10")
     st.session_state.historial = []
+    st.session_state.ultimo_movimiento = None
 
 
 # =========================================================
@@ -125,9 +169,16 @@ st.markdown(
 
     .valor-grande {
         text-align: center;
-        font-size: 1.8rem;
+        font-size: 1.9rem;
         font-weight: 700;
         padding: 8px 0 12px 0;
+    }
+
+    .operacion {
+        text-align: center;
+        font-size: 2rem;
+        font-weight: 700;
+        padding: 16px 4px;
     }
 
     </style>
@@ -152,7 +203,7 @@ st.title("Recorrer la unidad")
 st.write(
     """
 Movete sobre la recta dando saltos de distinto tamaño.
-Observá qué ocurre con las distintas escrituras de la cantidad.
+Observá qué ocurre con la cantidad cuando avanzás o retrocedés.
 """
 )
 
@@ -201,9 +252,9 @@ st.header("2. Tu posición en la recta")
 valor = st.session_state.valor
 texto_decimal = decimal_a_texto(valor)
 
-# La recta va de 0 a 2.
-# Por eso 2 corresponde al 100 % del ancho.
+# Recta de 0 a 2
 posicion = float(valor / Decimal("2")) * 100
+
 
 recta_html = f"""
 <style>
@@ -316,6 +367,7 @@ for indice, (columna, (etiqueta, valor_salto)) in enumerate(
     zip(columnas_saltos, saltos)
 ):
     with columna:
+
         st.button(
             etiqueta,
             key=f"salto_{indice}",
@@ -344,6 +396,7 @@ st.subheader("Movete sobre la recta")
 izquierda, centro, derecha = st.columns([2, 2, 2])
 
 with izquierda:
+
     st.button(
         "← Retroceder",
         key="boton_retroceder",
@@ -354,6 +407,7 @@ with izquierda:
     )
 
 with centro:
+
     st.markdown(
         f'<div class="valor-central">'
         f'{decimal_a_texto(st.session_state.valor)}'
@@ -362,6 +416,7 @@ with centro:
     )
 
 with derecha:
+
     st.button(
         "Avanzar →",
         key="boton_avanzar",
@@ -373,32 +428,25 @@ with derecha:
 
 
 # =========================================================
-# 5. ESCRITURAS
+# 5. REPRESENTACIONES DE LA POSICIÓN ACTUAL
 # =========================================================
 
 st.divider()
 
-st.header("4. Mirá qué pasó con las escrituras")
+st.header("4. La cantidad a la que llegaste")
 
 valor = st.session_state.valor
-f = fraccion(valor)
-porc = porcentaje(valor)
 
-col_frac, col_dec, col_por = st.columns(3)
+fraccion_simplificada = Fraction(valor)
 
-with col_frac:
-    with st.container(border=True):
-        st.caption("Fracción")
-        st.markdown(
-            f'<div class="valor-grande">'
-            f'{f.numerator}/{f.denominator}'
-            f'</div>',
-            unsafe_allow_html=True
-        )
+col_frac, col_dec = st.columns(2)
 
 with col_dec:
+
     with st.container(border=True):
+
         st.caption("Número decimal")
+
         st.markdown(
             f'<div class="valor-grande">'
             f'{decimal_a_texto(valor)}'
@@ -406,19 +454,145 @@ with col_dec:
             unsafe_allow_html=True
         )
 
-with col_por:
+
+with col_frac:
+
     with st.container(border=True):
-        st.caption("Porcentaje")
+
+        st.caption("Fracción")
+
         st.markdown(
             f'<div class="valor-grande">'
-            f'{porc} %'
+            f'{fraccion_simplificada.numerator}/'
+            f'{fraccion_simplificada.denominator}'
             f'</div>',
             unsafe_allow_html=True
         )
 
 
 # =========================================================
-# HISTORIAL OPCIONAL
+# 6. OPERACIÓN OPCIONAL
+# =========================================================
+
+if st.session_state.ultimo_movimiento is not None:
+
+    st.divider()
+
+    mostrar_operacion = st.checkbox(
+        "Mostrar cómo puede escribirse el desplazamiento",
+        key="mostrar_operacion"
+    )
+
+    if mostrar_operacion:
+
+        st.header("5. Escribimos el desplazamiento")
+
+        movimiento = st.session_state.ultimo_movimiento
+
+        desde = movimiento["desde"]
+        hasta = movimiento["hasta"]
+        desplazamiento = movimiento["desplazamiento"]
+
+        if desplazamiento > 0:
+            signo = "+"
+        else:
+            signo = "−"
+
+        magnitud = abs(desplazamiento)
+
+        # -------------------------------------------------
+        # OPERACIÓN DECIMAL
+        # -------------------------------------------------
+
+        st.subheader("Con números decimales")
+
+        operacion_decimal = (
+            f"{decimal_a_texto(desde)} "
+            f"{signo} "
+            f"{decimal_a_texto(magnitud)} "
+            f"= "
+            f"{decimal_a_texto(hasta)}"
+        )
+
+        with st.container(border=True):
+
+            st.markdown(
+                f'<div class="operacion">'
+                f'{operacion_decimal}'
+                f'</div>',
+                unsafe_allow_html=True
+            )
+
+        # -------------------------------------------------
+        # OPERACIÓN FRACCIONARIA
+        # -------------------------------------------------
+
+        st.subheader("Con fracciones")
+
+        denominador = denominador_del_salto(
+            movimiento["salto_elegido"]
+        )
+
+        num_desde, den = como_fraccion_con_denominador(
+            desde,
+            denominador
+        )
+
+        num_salto, _ = como_fraccion_con_denominador(
+            magnitud,
+            denominador
+        )
+
+        num_hasta, _ = como_fraccion_con_denominador(
+            hasta,
+            denominador
+        )
+
+        operacion_fraccion = (
+            f"{num_desde}/{den} "
+            f"{signo} "
+            f"{num_salto}/{den} "
+            f"= "
+            f"{num_hasta}/{den}"
+        )
+
+        with st.container(border=True):
+
+            st.markdown(
+                f'<div class="operacion">'
+                f'{operacion_fraccion}'
+                f'</div>',
+                unsafe_allow_html=True
+            )
+
+        # -------------------------------------------------
+        # EQUIVALENCIA OPCIONAL
+        # -------------------------------------------------
+
+        resultado_simplificado = Fraction(hasta)
+
+        if (
+            resultado_simplificado.denominator != den
+            or resultado_simplificado.numerator != num_hasta
+        ):
+
+            mostrar_equivalente = st.checkbox(
+                "Mostrar también la fracción equivalente simplificada",
+                key="mostrar_equivalente"
+            )
+
+            if mostrar_equivalente:
+
+                st.info(
+                    f"{num_hasta}/{den} representa la misma cantidad "
+                    f"que "
+                    f"{resultado_simplificado.numerator}/"
+                    f"{resultado_simplificado.denominator}."
+                )
+
+
+# =========================================================
+# 7. HISTORIAL OPCIONAL
 # =========================================================
 
 if st.session_state.historial:
@@ -441,10 +615,14 @@ if st.session_state.historial:
 
             desde = decimal_a_texto(paso["desde"])
             hasta = decimal_a_texto(paso["hasta"])
-            salto_realizado = paso["salto"]
 
-            signo = "+" if salto_realizado > 0 else "−"
-            magnitud = decimal_a_texto(abs(salto_realizado))
+            desplazamiento = paso["desplazamiento"]
+
+            signo = "+" if desplazamiento > 0 else "−"
+
+            magnitud = decimal_a_texto(
+                abs(desplazamiento)
+            )
 
             st.write(
                 f"**{numero}.** "
@@ -467,5 +645,5 @@ st.button(
 
 st.caption(
     "FDP-02 · Recorrer la unidad · "
-    "LIM – Laboratorio de Ideas Matemáticas · v0.1"
+    "LIM – Laboratorio de Ideas Matemáticas · v0.2"
 )
