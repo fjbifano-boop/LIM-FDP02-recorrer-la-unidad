@@ -1,0 +1,463 @@
+import streamlit as st
+from fractions import Fraction
+from decimal import Decimal, ROUND_HALF_UP
+
+# =========================================================
+# CONFIGURACIÓN
+# =========================================================
+
+st.set_page_config(
+    page_title="LIM · FDP-02",
+    page_icon="↔",
+    layout="wide"
+)
+
+# =========================================================
+# ESTADO
+# =========================================================
+
+if "valor" not in st.session_state:
+    st.session_state.valor = Decimal("0.50")
+
+if "salto" not in st.session_state:
+    st.session_state.salto = Decimal("0.10")
+
+if "historial" not in st.session_state:
+    st.session_state.historial = []
+
+
+# =========================================================
+# FUNCIONES
+# =========================================================
+
+def decimal_a_texto(valor):
+    numero = float(valor)
+
+    if valor == valor.quantize(Decimal("0.1")):
+        texto = f"{numero:.1f}"
+    else:
+        texto = f"{numero:.2f}"
+
+    return texto.replace(".", ",")
+
+
+def porcentaje(valor):
+    return int(
+        (valor * 100).quantize(
+            Decimal("1"),
+            rounding=ROUND_HALF_UP
+        )
+    )
+
+
+def fraccion(valor):
+    return Fraction(valor)
+
+
+def fijar_salto(valor):
+    st.session_state.salto = Decimal(valor)
+
+
+def mover(direccion):
+    anterior = st.session_state.valor
+
+    nuevo = anterior + (
+        st.session_state.salto * Decimal(direccion)
+    )
+
+    if nuevo < Decimal("0"):
+        nuevo = Decimal("0")
+
+    if nuevo > Decimal("2"):
+        nuevo = Decimal("2")
+
+    if nuevo != anterior:
+        st.session_state.historial.append(
+            {
+                "desde": anterior,
+                "hasta": nuevo,
+                "salto": nuevo - anterior
+            }
+        )
+
+    st.session_state.valor = nuevo
+
+
+def fijar_valor(valor):
+    st.session_state.valor = Decimal(valor)
+    st.session_state.historial = []
+
+
+def reiniciar():
+    st.session_state.valor = Decimal("0.50")
+    st.session_state.salto = Decimal("0.10")
+    st.session_state.historial = []
+
+
+# =========================================================
+# ESTILOS
+# =========================================================
+
+st.markdown(
+    """
+    <style>
+
+    .block-container {
+        max-width: 1180px;
+        padding-top: 2rem;
+        padding-bottom: 3rem;
+    }
+
+    .lim-code {
+        font-size: 0.95rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        color: #38d45a;
+        margin-bottom: 8px;
+    }
+
+    .valor-central {
+        text-align: center;
+        font-size: 3rem;
+        font-weight: 750;
+        padding: 8px 0;
+    }
+
+    .valor-grande {
+        text-align: center;
+        font-size: 1.8rem;
+        font-weight: 700;
+        padding: 8px 0 12px 0;
+    }
+
+    </style>
+    """,
+    unsafe_allow_html=True
+)
+
+
+# =========================================================
+# ENCABEZADO
+# =========================================================
+
+st.markdown(
+    '<div class="lim-code">'
+    'FDP-02 &nbsp;|&nbsp; LIM · Laboratorio de Ideas Matemáticas'
+    '</div>',
+    unsafe_allow_html=True
+)
+
+st.title("Recorrer la unidad")
+
+st.write(
+    """
+Movete sobre la recta dando saltos de distinto tamaño.
+Observá qué ocurre con las distintas escrituras de la cantidad.
+"""
+)
+
+st.divider()
+
+
+# =========================================================
+# 1. PUNTO DE PARTIDA
+# =========================================================
+
+st.header("1. Elegí un punto de partida")
+
+c1, c2, c3, c4, c5 = st.columns(5)
+
+puntos = [
+    ("0", "0"),
+    ("0,25", "0.25"),
+    ("0,5", "0.50"),
+    ("0,75", "0.75"),
+    ("1", "1")
+]
+
+for columna, (etiqueta, valor) in zip(
+    [c1, c2, c3, c4, c5],
+    puntos
+):
+    with columna:
+        st.button(
+            etiqueta,
+            on_click=fijar_valor,
+            args=(valor,),
+            use_container_width=True
+        )
+
+
+# =========================================================
+# 2. RECTA
+# =========================================================
+
+st.divider()
+
+st.header("2. Tu posición en la recta")
+
+valor = st.session_state.valor
+texto_decimal = decimal_a_texto(valor)
+
+# La recta va de 0 a 2.
+# Por eso 2 equivale al 100 % del ancho.
+posicion = float(valor / Decimal("2")) * 100
+
+recta_html = f"""
+<style>
+
+.recta-fdp2 {{
+    position: relative;
+    width: 92%;
+    height: 125px;
+    margin: 35px auto 5px auto;
+}}
+
+.recta-fdp2 .linea {{
+    position: absolute;
+    top: 28px;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: #888;
+    border-radius: 3px;
+}}
+
+.recta-fdp2 .marca {{
+    position: absolute;
+    top: 19px;
+    width: 2px;
+    height: 22px;
+    background: #888;
+    transform: translateX(-50%);
+}}
+
+.recta-fdp2 .etiqueta {{
+    position: absolute;
+    top: 50px;
+    transform: translateX(-50%);
+    color: #999;
+    font-size: 0.9rem;
+}}
+
+.recta-fdp2 .punto {{
+    position: absolute;
+    top: 18px;
+    left: {posicion}%;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #38d45a;
+    transform: translateX(-50%);
+    z-index: 3;
+}}
+
+.recta-fdp2 .actual {{
+    position: absolute;
+    top: 80px;
+    left: {posicion}%;
+    transform: translateX(-50%);
+    color: #38d45a;
+    font-size: 1.15rem;
+    font-weight: 750;
+}}
+
+</style>
+
+<div class="recta-fdp2">
+
+    <div class="linea"></div>
+
+    <div class="marca" style="left:0%;"></div>
+    <div class="marca" style="left:12.5%;"></div>
+    <div class="marca" style="left:25%;"></div>
+    <div class="marca" style="left:37.5%;"></div>
+    <div class="marca" style="left:50%;"></div>
+    <div class="marca" style="left:75%;"></div>
+    <div class="marca" style="left:100%;"></div>
+
+    <div class="etiqueta" style="left:0%;">0</div>
+    <div class="etiqueta" style="left:12.5%;">0,25</div>
+    <div class="etiqueta" style="left:25%;">0,5</div>
+    <div class="etiqueta" style="left:37.5%;">0,75</div>
+    <div class="etiqueta" style="left:50%;">1</div>
+    <div class="etiqueta" style="left:75%;">1,5</div>
+    <div class="etiqueta" style="left:100%;">2</div>
+
+    <div class="punto"></div>
+    <div class="actual">{texto_decimal}</div>
+
+</div>
+"""
+
+st.html(recta_html)
+
+
+# =========================================================
+# 3. ELEGIR EL SALTO
+# =========================================================
+
+st.header("3. Elegí el tamaño del salto")
+
+s1, s2, s3, s4 = st.columns(4)
+
+saltos = [
+    ("0,5", "0.50"),
+    ("0,25", "0.25"),
+    ("0,1", "0.10"),
+    ("0,01", "0.01")
+]
+
+for columna, (etiqueta, valor_salto) in zip(
+    [s1, s2, s3, s4],
+    saltos
+):
+    with columna:
+        st.button(
+            etiqueta,
+            on_click=fijar_salto,
+            args=(valor_salto,),
+            use_container_width=True,
+            type=(
+                "primary"
+                if st.session_state.salto == Decimal(valor_salto)
+                else "secondary"
+            )
+        )
+
+st.write(
+    "Tamaño del salto elegido: "
+    f"**{decimal_a_texto(st.session_state.salto)}**"
+)
+
+
+# =========================================================
+# 4. MOVERSE
+# =========================================================
+
+st.subheader("Movete sobre la recta")
+
+izquierda, centro, derecha = st.columns([2, 2, 2])
+
+with izquierda:
+    st.button(
+        "← Retroceder",
+        on_click=mover,
+        args=(-1,),
+        use_container_width=True,
+        disabled=st.session_state.valor <= Decimal("0")
+    )
+
+with centro:
+    st.markdown(
+        f'<div class="valor-central">'
+        f'{decimal_a_texto(st.session_state.valor)}'
+        f'</div>',
+        unsafe_allow_html=True
+    )
+
+with derecha:
+    st.button(
+        "Avanzar →",
+        on_click=mover,
+        args=(1,),
+        use_container_width=True,
+        disabled=st.session_state.valor >= Decimal("2")
+    )
+
+
+# =========================================================
+# 5. ESCRITURAS
+# =========================================================
+
+st.divider()
+
+st.header("4. Mirá qué pasó con las escrituras")
+
+valor = st.session_state.valor
+f = fraccion(valor)
+porc = porcentaje(valor)
+
+col_frac, col_dec, col_por = st.columns(3)
+
+with col_frac:
+    with st.container(border=True):
+        st.caption("Fracción")
+        st.markdown(
+            f'<div class="valor-grande">'
+            f'{f.numerator}/{f.denominator}'
+            f'</div>',
+            unsafe_allow_html=True
+        )
+
+with col_dec:
+    with st.container(border=True):
+        st.caption("Número decimal")
+        st.markdown(
+            f'<div class="valor-grande">'
+            f'{decimal_a_texto(valor)}'
+            f'</div>',
+            unsafe_allow_html=True
+        )
+
+with col_por:
+    with st.container(border=True):
+        st.caption("Porcentaje")
+        st.markdown(
+            f'<div class="valor-grande">'
+            f'{porc} %'
+            f'</div>',
+            unsafe_allow_html=True
+        )
+
+
+# =========================================================
+# HISTORIAL OPCIONAL
+# =========================================================
+
+if st.session_state.historial:
+
+    st.divider()
+
+    mostrar_historial = st.checkbox(
+        "Ver los desplazamientos que hice"
+    )
+
+    if mostrar_historial:
+
+        st.subheader("Mi recorrido")
+
+        for numero, paso in enumerate(
+            st.session_state.historial,
+            start=1
+        ):
+
+            desde = decimal_a_texto(paso["desde"])
+            hasta = decimal_a_texto(paso["hasta"])
+            salto = paso["salto"]
+
+            signo = "+" if salto > 0 else "−"
+            magnitud = decimal_a_texto(abs(salto))
+
+            st.write(
+                f"**{numero}.** "
+                f"{desde}  →  {hasta} "
+                f"({signo}{magnitud})"
+            )
+
+
+# =========================================================
+# REINICIAR
+# =========================================================
+
+st.divider()
+
+st.button(
+    "↺ Reiniciar el recorrido",
+    on_click=reiniciar
+)
+
+st.caption(
+    "FDP-02 · Recorrer la unidad · "
+    "LIM – Laboratorio de Ideas Matemáticas · v0.1"
+)
