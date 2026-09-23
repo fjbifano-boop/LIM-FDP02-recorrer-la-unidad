@@ -647,3 +647,20 @@ st.caption(
     "FDP-02 · Recorrer la unidad · "
     "LIM – Laboratorio de Ideas Matemáticas · v0.2"
 )
+# ---------------------------------------------------------
+# CONTACTO
+# ---------------------------------------------------------
+
+st.markdown("---")
+
+st.markdown(
+    """
+    ### ¿Usaste este laboratorio?
+
+    Si sos docente y estás pensando utilizar este laboratorio, o ya lo probaste
+    con estudiantes, nos interesa conocer tu experiencia.
+
+    📩 **Contacto:**  
+    [fjbifano@ccpems.exactas.uba.ar](mailto:fjbifano@ccpems.exactas.uba.ar)
+    """
+)
