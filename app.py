@@ -1,6 +1,7 @@
 import streamlit as st
 from fractions import Fraction
 from decimal import Decimal
+from math import lcm
 
 # =========================================================
 # CONFIGURACIÓN
@@ -62,41 +63,54 @@ def fijar_valor(valor):
     st.session_state.ultimo_movimiento = None
 
 
-def denominador_del_salto(salto):
-    """
-    Elegimos una unidad fraccionaria vinculada con
-    el tamaño del salto.
-    """
-
-    salto = abs(Decimal(salto))
-
-    if salto == Decimal("0.50"):
-        return 2
-
-    if salto == Decimal("0.25"):
-        return 4
-
-    if salto == Decimal("0.10"):
-        return 10
-
-    if salto == Decimal("0.01"):
-        return 100
-
-    return 100
-
-
 def como_fraccion_con_denominador(valor, denominador):
-    """
-    Expresa el valor usando el denominador elegido.
-    """
+    """Devuelve una escritura equivalente exacta, sin truncar."""
+    numerador = Fraction(valor) * denominador
+    if numerador.denominator != 1:
+        raise ValueError("El denominador no permite expresar el valor exactamente.")
+    return numerador.numerator, denominador
 
-    valor = Decimal(valor)
 
-    numerador = int(
-        valor * Decimal(denominador)
+def latex_fraccion(numerador, denominador):
+    if denominador == 1:
+        return str(numerador)
+    signo = "-" if numerador < 0 else ""
+    return rf"{signo}\frac{{{abs(numerador)}}}{{{denominador}}}"
+
+
+def escritura_fraccionaria(desde, desplazamiento, hasta):
+    """Construye la cuenta exacta del desplazamiento real.
+
+    Conserva las fracciones de cada cantidad y usa un denominador común
+    compatible con ambas, independientemente del tamaño del salto elegido.
+    """
+    inicio = Fraction(desde)
+    delta = Fraction(desplazamiento)
+    final = Fraction(hasta)
+    if inicio + delta != final:
+        raise ValueError("El desplazamiento no coincide con la posición final.")
+
+    signo = "+" if delta >= 0 else "-"
+    magnitud = abs(delta)
+    den = lcm(inicio.denominator, magnitud.denominator)
+    n_inicio, _ = como_fraccion_con_denominador(inicio, den)
+    n_salto, _ = como_fraccion_con_denominador(magnitud, den)
+    n_final, _ = como_fraccion_con_denominador(final, den)
+
+    original = (
+        f"{latex_fraccion(inicio.numerator, inicio.denominator)} {signo} "
+        f"{latex_fraccion(magnitud.numerator, magnitud.denominator)}"
     )
-
-    return numerador, denominador
+    comun = (
+        f"{latex_fraccion(n_inicio, den)} {signo} "
+        f"{latex_fraccion(n_salto, den)}"
+    )
+    resultado_comun = latex_fraccion(n_final, den)
+    partes = [original]
+    if comun != original:
+        partes.append(comun)
+    partes.append(resultado_comun)
+    return " = ".join(partes), (n_final, den), final
 
 
 def mover(direccion):
@@ -529,65 +543,41 @@ if st.session_state.ultimo_movimiento is not None:
 
         st.subheader("Con fracciones")
 
-        denominador = denominador_del_salto(
-            movimiento["salto_elegido"]
-        )
-
-        num_desde, den = como_fraccion_con_denominador(
-            desde,
-            denominador
-        )
-
-        num_salto, _ = como_fraccion_con_denominador(
-            magnitud,
-            denominador
-        )
-
-        num_hasta, _ = como_fraccion_con_denominador(
-            hasta,
-            denominador
-        )
-
-        operacion_fraccion = (
-            f"{num_desde}/{den} "
-            f"{signo} "
-            f"{num_salto}/{den} "
-            f"= "
-            f"{num_hasta}/{den}"
+        operacion_fraccion, (num_hasta, den), resultado_simplificado = (
+            escritura_fraccionaria(desde, desplazamiento, hasta)
         )
 
         with st.container(border=True):
+            st.latex(operacion_fraccion)
 
-            st.markdown(
-                f'<div class="operacion">'
-                f'{operacion_fraccion}'
-                f'</div>',
-                unsafe_allow_html=True
+        # Si la recta limita el movimiento, la cuenta utiliza la distancia
+        # efectivamente recorrida y no el salto elegido.
+        if magnitud != movimiento["salto_elegido"]:
+            st.caption(
+                "Al llegar a un extremo de la recta, el desplazamiento real "
+                f"fue de {decimal_a_texto(magnitud)}."
             )
 
         # -------------------------------------------------
         # EQUIVALENCIA OPCIONAL
         # -------------------------------------------------
 
-        resultado_simplificado = Fraction(hasta)
-
         if (
             resultado_simplificado.denominator != den
             or resultado_simplificado.numerator != num_hasta
         ):
-
             mostrar_equivalente = st.checkbox(
                 "Mostrar también la fracción equivalente simplificada",
                 key="mostrar_equivalente"
             )
-
             if mostrar_equivalente:
-
-                st.info(
-                    f"{num_hasta}/{den} representa la misma cantidad "
-                    f"que "
-                    f"{resultado_simplificado.numerator}/"
-                    f"{resultado_simplificado.denominator}."
+                st.latex(
+                    latex_fraccion(num_hasta, den)
+                    + " = "
+                    + latex_fraccion(
+                        resultado_simplificado.numerator,
+                        resultado_simplificado.denominator
+                    )
                 )
 
 
@@ -645,7 +635,7 @@ st.button(
 
 st.caption(
     "FDP-02 · Recorrer la unidad · "
-    "LIM – Laboratorio de Ideas Matemáticas · v0.2"
+    "LIM – Laboratorio de Ideas Matemáticas · v0.3"
 )
 # ---------------------------------------------------------
 # CONTACTO
